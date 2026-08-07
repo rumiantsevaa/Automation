@@ -1,0 +1,131 @@
+{
+  "Comment": "EC2 apt security patch audit",
+  "StartAt": "ListInstances",
+  "States": {
+
+    "ListInstances": {
+      "Type": "Task",
+      "Resource": "${lambda_list_instances_arn}",
+      "Parameters": {
+        "tag_key": "${instance_tag_key}",
+        "tag_value": "${instance_tag_value}"
+      },
+      "ResultPath": "$.list_result",
+      "Next": "AnyInstancesFound"
+    },
+
+    "AnyInstancesFound": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.list_result.instance_ids[0]",
+          "IsPresent": true,
+          "Next": "CheckEachInstance"
+        }
+      ],
+      "Default": "PublishNoInstancesReport"
+    },
+
+    "PublishNoInstancesReport": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "EC2 Patch Audit: no matching instances",
+        "Message": "No running instances matched the configured filter. Nothing was checked."
+      },
+      "End": true
+    },
+
+    "CheckEachInstance": {
+      "Type": "Map",
+      "ItemsPath": "$.list_result.instance_ids",
+      "MaxConcurrency": ${map_max_concurrency},
+      "ResultPath": "$.instance_results",
+      "Iterator": {
+        "StartAt": "SendCheckCommand",
+        "States": {
+
+          "SendCheckCommand": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::aws-sdk:ssm:sendCommand",
+            "Parameters": {
+              "DocumentName": "${ssm_document_name}",
+              "InstanceIds.$": "States.Array($$.Map.Item.Value)",
+              "TimeoutSeconds": ${ssm_command_timeout_seconds}
+            },
+            "ResultSelector": {
+              "command_id.$": "$.Command.CommandId"
+            },
+            "ResultPath": "$.command",
+            "Next": "WaitForCommand"
+          },
+
+          "WaitForCommand": {
+            "Type": "Wait",
+            "Seconds": ${poll_interval_seconds},
+            "Next": "GetCommandStatus"
+          },
+
+          "GetCommandStatus": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::aws-sdk:ssm:getCommandInvocation",
+            "Parameters": {
+              "CommandId.$": "$.command.command_id",
+              "InstanceId.$": "$$.Map.Item.Value"
+            },
+            "ResultPath": "$.invocation",
+            "Next": "IsCommandDone"
+          },
+
+          "IsCommandDone": {
+            "Type": "Choice",
+            "Choices": [
+              {
+                "Or": [
+                  { "Variable": "$.invocation.Status", "StringEquals": "Pending" },
+                  { "Variable": "$.invocation.Status", "StringEquals": "InProgress" },
+                  { "Variable": "$.invocation.Status", "StringEquals": "Delayed" }
+                ],
+                "Next": "WaitForCommand"
+              }
+            ],
+            "Default": "FormatInstanceResult"
+          },
+
+          "FormatInstanceResult": {
+            "Type": "Pass",
+            "Parameters": {
+              "instance_id.$": "$$.Map.Item.Value",
+              "status.$": "$.invocation.Status",
+              "output.$": "$.invocation.StandardOutputContent"
+            },
+            "End": true
+          }
+        }
+      },
+      "Next": "AggregateResults"
+    },
+
+    "AggregateResults": {
+      "Type": "Task",
+      "Resource": "${lambda_aggregator_arn}",
+      "Parameters": {
+        "instance_results.$": "$.instance_results"
+      },
+      "ResultPath": "$.report",
+      "Next": "PublishReport"
+    },
+
+    "PublishReport": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:sns:publish",
+      "Parameters": {
+        "TopicArn": "${sns_topic_arn}",
+        "Subject": "EC2 Patch Audit report",
+        "Message.$": "$.report.report_text"
+      },
+      "End": true
+    }
+  }
+}
