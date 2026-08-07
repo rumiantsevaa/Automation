@@ -1,0 +1,13 @@
+region      = "eu-central-1"
+env         = "development"
+project     = "my-fav-app"
+hosted_zone = "example.com"
+
+ami_id        = "ami-xxx"
+instance_type = "t3.micro"
+app_port      = 80
+
+min_size         = 1
+max_size         = 3
+desired_capacity = 1
+cpu_target       = 80
