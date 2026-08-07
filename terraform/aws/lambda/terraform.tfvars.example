@@ -1,0 +1,10 @@
+aws_region             = "us-east-1"
+name_prefix            = "ec2-scheduler"
+environment            = "dev"
+managed_instance_ids   = ["i-0123456789abcdef0"]
+lambda_artifact_bucket = "my-lambda-artifacts-bucket"
+lambda_artifact_prefix = "ec2-scheduler/"
+
+stop_schedule_expression  = "cron(40 10 * * ? *)"
+start_schedule_expression = "cron(42 10 * * ? *)"
+schedule_timezone         = "UTC"
