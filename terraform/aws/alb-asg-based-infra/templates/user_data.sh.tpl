@@ -1,8 +1,7 @@
 #!/bin/bash
 # Rendered from templates/user_data.sh.tpl via templatefile()
 # Job: set the instance hostname to <project>-<env>-<instance-id>
-# and make sure the SSM agent is installed and running (Ubuntu AMIs
-# don't ship with it preinstalled, unlike Amazon Linux 2/2023).
+# and make sure the SSM agent is installed and running.
 
 set -e
 
