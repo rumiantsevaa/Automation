@@ -1,0 +1,11 @@
+# Rename to backend.tf and fill in your own bucket/key before `terraform init`.
+
+terraform {
+  backend "s3" {
+    bucket       = "my-terraform-state-bucket"
+    key          = "ec2-patch-audit/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
