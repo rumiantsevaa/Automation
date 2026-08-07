@@ -5,15 +5,15 @@ output "state_machine_arn" {
 
 output "sns_topic_arn" {
   description = "ARN of the SNS topic that receives audit reports"
-  value       = aws_cloudformation_stack.permanent.outputs["SnsTopicArn"]
+  value       = aws_sns_topic.patch_audit.arn
 }
 
 output "ssm_document_name" {
   description = "Name of the SSM command document used for the apt check"
-  value       = aws_cloudformation_stack.permanent.outputs["SsmDocumentName"]
+  value       = aws_ssm_document.apt_security_check.name
 }
 
-output "permanent_stack_name" {
-  description = "Name of the permanent CloudFormation stack (roles, doc, topic)"
-  value       = aws_cloudformation_stack.permanent.name
+output "step_functions_role_arn" {
+  description = "IAM role assumed by the Step Functions state machine"
+  value       = aws_iam_role.step_functions_execution.arn
 }

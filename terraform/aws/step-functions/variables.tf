@@ -5,7 +5,7 @@ variable "aws_region" {
 }
 
 variable "project_name" {
-  description = "Prefix used for the CFN stack name and resource names"
+  description = "Prefix used for resource names"
   type        = string
   default     = "ec2-patch-audit"
 }
