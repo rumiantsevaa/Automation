@@ -1,15 +1,24 @@
+from __future__ import annotations
+
+import logging
 import os
 import re
+import sys
 import time
+from pathlib import Path
+from typing import Iterable
 
 import openpyxl
 import yagmail
 from dotenv import load_dotenv
 
+# -----------------------------------------------------------------------------
+# Configuration
+# -----------------------------------------------------------------------------
+
 load_dotenv()
 
-# Configuration
-EXCEL_FILE = os.getenv("EXCEL_FILE", "targets.xlsx")
+EXCEL_FILE = Path(os.getenv("EXCEL_FILE", "targets.xlsx"))
 ATTACHMENT = os.getenv("ATTACHMENT")
 
 GMAIL_USER = os.getenv("GMAIL_USER")
@@ -18,85 +27,190 @@ GMAIL_PASSWORD = os.getenv("GMAIL_PASSWORD")
 EMAIL_SUBJECT = os.getenv("EMAIL_SUBJECT", "")
 EMAIL_BODY_HTML = os.getenv("EMAIL_BODY_HTML", "")
 
+SEND_DELAY_SECONDS = 3
+
 EMAIL_REGEX = re.compile(
     r"(^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$)"
 )
 
+# -----------------------------------------------------------------------------
+# Logging
+# -----------------------------------------------------------------------------
 
-def load_workbook():
-    if not os.path.exists(EXCEL_FILE):
-        raise FileNotFoundError(f"Excel file not found: {EXCEL_FILE}")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)-8s | %(message)s",
+    datefmt="%H:%M:%S",
+)
+
+logger = logging.getLogger(__name__)
+
+# -----------------------------------------------------------------------------
+# Helpers
+# -----------------------------------------------------------------------------
+
+
+def validate_environment() -> None:
+    """Ensure all required environment variables are present."""
+
+    required = {
+        "GMAIL_USER": GMAIL_USER,
+        "GMAIL_PASSWORD": GMAIL_PASSWORD,
+    }
+
+    missing = [name for name, value in required.items() if not value]
+
+    if missing:
+        raise RuntimeError(
+            "Missing required environment variables:\n"
+            + "\n".join(f" - {item}" for item in missing)
+        )
+
+
+def load_workbook() -> openpyxl.Workbook:
+    """Load the Excel workbook."""
+
+    if not EXCEL_FILE.exists():
+        raise FileNotFoundError(
+            f'Excel file "{EXCEL_FILE}" was not found.'
+        )
+
+    logger.info("Loading workbook: %s", EXCEL_FILE)
 
     return openpyxl.load_workbook(EXCEL_FILE)
 
 
-def collect_recipients(*emails):
-    recipients = []
+def extract_recipients(*columns: str | None) -> list[str]:
+    """
+    Extract and validate recipient email addresses.
 
-    for email_field in emails:
-        if not email_field:
+    Multiple emails can be separated by commas.
+    """
+
+    recipients: list[str] = []
+
+    for column in columns:
+        if not column:
             continue
 
-        for email in email_field.split(","):
+        for email in column.split(","):
             email = email.strip()
 
-            if EMAIL_REGEX.match(email):
+            if EMAIL_REGEX.fullmatch(email):
                 recipients.append(email)
 
-    return recipients
+    # Remove duplicates while preserving order
+    return list(dict.fromkeys(recipients))
 
 
-def send_emails():
-    wb = load_workbook()
-    sheet = wb.active
+def send_email(
+    client: yagmail.SMTP,
+    recipients: Iterable[str],
+) -> None:
+    """Send a single email."""
 
-    yag = yagmail.SMTP(GMAIL_USER, GMAIL_PASSWORD)
+    client.send(
+        to=list(recipients),
+        subject=EMAIL_SUBJECT,
+        contents=EMAIL_BODY_HTML,
+        attachments=ATTACHMENT if ATTACHMENT else None,
+    )
 
-    success = []
-    failure = []
+
+# -----------------------------------------------------------------------------
+# Main logic
+# -----------------------------------------------------------------------------
+
+
+def main() -> int:
+    """Application entry point."""
+
+    validate_environment()
+
+    workbook = load_workbook()
+    sheet = workbook.active
+
+    logger.info("Connecting to Gmail...")
+
+    client = yagmail.SMTP(GMAIL_USER, GMAIL_PASSWORD)
+
+    successful: list[str] = []
+    failed: list[str] = []
+
+    logger.info("Starting email delivery...")
 
     for row in sheet.iter_rows(min_row=2, values_only=True):
-        university = row[0]
-        email_main = row[2]
-        email_international = row[4]
 
-        recipients = collect_recipients(
-            email_main,
-            email_international,
+        organization = row[0] or "Unknown"
+
+        recipients = extract_recipients(
+            row[2],
+            row[4],
         )
 
         if not recipients:
-            print(f"[SKIPPED] No valid email for {university}")
-            failure.append(university)
+            logger.warning(
+                "[SKIPPED] %s - no valid email addresses",
+                organization,
+            )
+            failed.append(organization)
             continue
 
+        logger.info(
+            "[SEND] %s -> %s",
+            organization,
+            ", ".join(recipients),
+        )
+
         try:
-            yag.send(
-                to=recipients,
-                subject=EMAIL_SUBJECT,
-                contents=EMAIL_BODY_HTML,
-                attachments=ATTACHMENT if ATTACHMENT else None,
+            send_email(client, recipients)
+
+            successful.append(organization)
+
+            logger.info("[OK] %s", organization)
+
+        except Exception as exc:
+            failed.append(organization)
+
+            logger.exception(
+                "[FAILED] %s (%s)",
+                organization,
+                exc,
             )
 
-            print(f"[OK] {university}")
-            success.append(university)
+        time.sleep(SEND_DELAY_SECONDS)
 
-        except Exception as e:
-            print(f"[ERROR] {university}: {e}")
-            failure.append(university)
+    logger.info("")
+    logger.info("=" * 60)
+    logger.info("Delivery finished")
+    logger.info("=" * 60)
 
-        time.sleep(3)
+    logger.info("Successful: %d", len(successful))
+    logger.info("Failed: %d", len(failed))
 
-    print("\n========== SUMMARY ==========")
+    if successful:
+        logger.info("\nSuccessful organizations:")
+        for item in successful:
+            logger.info("  ✓ %s", item)
 
-    print(f"\nSuccessful ({len(success)}):")
-    for item in success:
-        print(f" - {item}")
+    if failed:
+        logger.info("\nFailed organizations:")
+        for item in failed:
+            logger.info("  ✗ %s", item)
 
-    print(f"\nFailed ({len(failure)}):")
-    for item in failure:
-        print(f" - {item}")
+    return 0
 
+
+# -----------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    send_emails()
+    try:
+        sys.exit(main())
+
+    except KeyboardInterrupt:
+        logger.warning("Interrupted by user.")
+        sys.exit(130)
+
+    except Exception as exc:
+        logger.exception("Fatal error: %s", exc)
+        sys.exit(1)
