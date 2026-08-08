@@ -23,7 +23,11 @@ output "target_group_arn" {
 }
 
 output "app_url" {
-  value = "http://${local.domain}"
+  value = "https://${local.domain}"
+}
+
+output "acm_certificate_arn" {
+  value = aws_acm_certificate_validation.this.certificate_arn
 }
 
 output "s3_bucket_name" {

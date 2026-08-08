@@ -1,3 +1,10 @@
+data "aws_ami" "this" {
+  filter {
+    name   = "image-id"
+    values = [var.ami_id]
+  }
+}
+
 resource "aws_launch_template" "this" {
   name_prefix   = "${local.name_prefix}-lt-"
   image_id      = var.ami_id
@@ -10,7 +17,7 @@ resource "aws_launch_template" "this" {
   }
 
   block_device_mappings {
-    device_name = "/dev/sda1"
+    device_name = data.aws_ami.this.root_device_name
     ebs {
       volume_size           = 20
       volume_type            = "gp3"
