@@ -19,9 +19,6 @@ resource "aws_iam_role_policy" "s3" {
   })
 }
 
-# Required for SSM Session Manager to connect — no SSH port needed.
-# The agent still needs to be present/running on the AMI (Amazon Linux
-# 2/2023 ship with it pre-installed and enabled; other distros don't).
 resource "aws_iam_role_policy_attachment" "ssm" {
   role       = aws_iam_role.this.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
