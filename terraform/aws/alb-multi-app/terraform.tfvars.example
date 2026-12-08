@@ -1,0 +1,6 @@
+region               = "eu-west-2"
+env                  = "development"
+hosted_zone          = "x.com"
+alb_logs_bucket_name = "my-s3-bucket"
+account_id           = "xxxx"
+ses_from_address     = "no-reply@x.com"

@@ -1,0 +1,9 @@
+terraform {
+  backend "s3" {
+    bucket = "X-s3-bucket"
+    key    = "my-aws-infra/terraform.tfstate"
+    region = "eu-west-2"
+    encrypt      = true
+    use_lockfile = true # Enables S3 native locking terraform apply - Error acquiring the state lock for second user
+  }
+}
