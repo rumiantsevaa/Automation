@@ -1,0 +1,14 @@
+# cp terraform.tfvars.example terraform.tfvars   (*.tfvars is git-ignored)
+
+project_name = "demo"
+env          = "dev"
+region       = "us-east-2"
+
+# Ubuntu/Debian AMI, specific to the region
+ec2_ami_id        = "ami-xxxxxxxxxxxxxxxxx"
+ec2_instance_type = "t3.micro"
+
+# Who may SSH into the public instance
+allowed_ssh_cidrs = [
+  "203.0.113.10/32",
+]

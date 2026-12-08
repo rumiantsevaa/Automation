@@ -1,0 +1,16 @@
+# Optional: remote state in S3.
+# By default this project uses local state. To switch to S3:
+#   1. cp backend.tf.example backend.tf
+#   2. replace the bucket name with your own (the bucket must already exist)
+#   3. terraform init -migrate-state
+
+terraform {
+  backend "s3" {
+    region = "us-east-2"
+    bucket = "<your-terraform-state-bucket>"
+    key    = "vpc/terraform.tfstate"
+
+    encrypt      = true
+    use_lockfile = true # S3 native state locking (no DynamoDB table needed)
+  }
+}
